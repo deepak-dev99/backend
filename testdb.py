@@ -1,7 +1,7 @@
 import pyodbc
 
 # ---------- Configuration ----------
-server = '127.0.0.1,11433'
+server = '10.18.213.225,1433'
 database = 'YourDatabaseName'  # Replace with your database
 username = 'sa'
 password = 'YourStrong!Passw0rd'

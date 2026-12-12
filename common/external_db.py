@@ -3,7 +3,7 @@ import re
 from fastapi.encoders import jsonable_encoder
 
 # ---------- Configuration ----------
-server = '127.0.0.1,1433'
+server = '10.18.213.225,1433'
 # database = 'BusyComp0013_db12025'  # Replace with your database
 database = 'BusyComp0010_db12026'  # Replace with your database
 username = 'mebadba'
