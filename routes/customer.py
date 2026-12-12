@@ -76,7 +76,7 @@ async def customer_list(request: Request):
     
     
     print(request.state.token,request.state.user_details,"requestrequestrequest")
-    sql_q = f"select uuid as id,name,email,phone,address,city,state,country,zip_code,pan,gst,customer_type,company_name,description,password,status,customer_image from customers where status = TRUE"
+    sql_q = f"select uuid as id,name,email,phone,address,city,state,country,zip_code,pan,gst,customer_type,company_name,description,password,status,customer_image from customers where status = TRUE AND is_deleted = FALSE"
     data = request.app.state.db.get_data_as_json(sql_q,())
     
     
@@ -196,15 +196,25 @@ async def update_customer(
 @router.delete("/customer/{customer_id}", status_code=200)
 async def soft_delete_customer(customer_id: str, request: Request):
 
+    # customer_list (and every other customer action) passes the uuid
+    # column aliased as "id" - the integer `id` column is never exposed to
+    # the frontend, so filtering on it here could never match any row.
     sql_q = """
         UPDATE customers
         SET is_deleted = TRUE,
             deleted_at = NOW()
-        WHERE id = %s
+        WHERE uuid = %s
     """
 
     try:
-        request.app.state.db.execute_update_query(sql_q, (customer_id,))
+        result = request.app.state.db.execute_update_query(sql_q, (customer_id,))
+
+        if not result.get("success") or result.get("rows_affected", 0) == 0:
+            return JSONResponse(
+                status_code=400,
+                content={"status": False, "message": "Customer not found or already deleted"}
+            )
+
         return JSONResponse(
             status_code=200,
             content={"status": True, "message": "Customer soft deleted successfully"}

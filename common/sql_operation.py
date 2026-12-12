@@ -101,6 +101,11 @@ class CommonDB:
         cur.execute(sql_query, data)
         result = cur.fetchall()
         cur.close()
+        # Every query on this shared connection runs inside a transaction
+        # (autocommit is off). Without committing here, a read leaves the
+        # connection "idle in transaction" indefinitely, which blocks any
+        # later ALTER TABLE/migration from acquiring its lock.
+        self.db_connect.commit()
         return result
 
     def get_data_as_json(self, sql_query, data=None):
@@ -111,6 +116,8 @@ class CommonDB:
         rows = cur.fetchall()
 
         cur.close()
+
+        self.db_connect.commit()
 
         return [dict(zip(columns, row)) for row in rows]
 

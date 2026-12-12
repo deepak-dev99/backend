@@ -1,5 +1,6 @@
-from base import * 
+from base import *
 from models import User
+from models import Customer
 
 
 
@@ -40,38 +41,88 @@ def login_user(request: Request,credentials: User.LoginRequest):
 
 @router.post("/customer_login", status_code=200)
 def customer_login(request: Request,credentials: User.LoginRequest):
-    
+
     print("customer_login called",request,credentials)
-    
-    
+
+
     email = credentials.email
     m_passw = credentials.password
-    
-    sql_q = f"select id,uuid,name,email,phone,address,city,state,country,password,gst,pan,company_name,description,documents,customer_image from customers where email=%s;"
+
+    sql_q = f"select id,uuid,name,email,phone,address,city,state,country,password,gst,pan,company_name,business_type,approval_status,description,documents,customer_image from customers where email=%s;"
     data = request.app.state.db.get_data_as_json(sql_q,(email,))
-    
+
     print(data)
-    
-    
-    
-    if(data and len(data) > 0 and data[0]['password'] == m_passw):
-        
-        
-        userInfo = data[0]
-        del userInfo['password']
-        userInfo["userType"]="customer"
-        
-        userData = {
-            "userInfo":userInfo,
-            "token":caa.create_access_token(data=userInfo)
-        }
-        
-        return JSONResponse(status_code=200, content={"status": True, "message":"Login Successfully","data": userData})
-    else:
+
+
+
+    if(not data or len(data) == 0 or not caa.verify_password(m_passw, data[0]['password'])):
         return JSONResponse(status_code=401, content={"status": True, "message":"Not authorized","data": {}})
 
+    userInfo = data[0]
+
+    approval_status = userInfo.get("approval_status") or "approved"
+
+    if(approval_status == "pending"):
+        return JSONResponse(status_code=401, content={"status": True, "message":"Your registration is still pending admin approval.","data": {}})
+
+    if(approval_status == "rejected"):
+        return JSONResponse(status_code=401, content={"status": True, "message":"Your registration request was rejected. Please contact support.","data": {}})
+
+    del userInfo['password']
+    userInfo["userType"]="customer"
+
+    userData = {
+        "userInfo":userInfo,
+        "token":caa.create_access_token(data=userInfo)
+    }
+
+    return JSONResponse(status_code=200, content={"status": True, "message":"Login Successfully","data": userData})
 
 
+
+
+
+@router.post("/customer_register", status_code=200)
+def customer_register(request: Request, registration: Customer.CustomerRegistrationModel):
+
+    print("customer_register called", registration)
+
+    existing_sql = "select id from customers where email=%s OR phone=%s;"
+    existing = request.app.state.db.get_data_as_json(
+        existing_sql,
+        (registration.email, registration.mobile)
+    )
+
+    if(existing and len(existing) > 0):
+        return JSONResponse(status_code=400, content={"status": False, "message": "An account with this email or mobile number already exists.", "data": {}})
+
+    # Stored as entered (matching how admin-created customers already work
+    # in routes/customer.py) so admins can see a self-registered customer's
+    # real password in the Customers list once approved.
+    sql_q = """
+        INSERT INTO customers (
+            name, company_name, business_type, phone, email, address, gst, password, status, approval_status
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, FALSE, 'pending')
+    """
+
+    data = request.app.state.db.save_data(
+        sql_q,
+        (
+            registration.name,
+            registration.company_name,
+            registration.business_type,
+            registration.mobile,
+            registration.email,
+            registration.address,
+            registration.gst_number,
+            registration.password,
+        )
+    )
+
+    if(data["success"]):
+        return JSONResponse(status_code=200, content={"status": True, "message": "Registration submitted successfully. It is now pending admin approval.", "data": {"customer_id": data.get("new_id")}})
+
+    return JSONResponse(status_code=400, content={"status": False, "message": "Something went wrong while submitting your registration.", "data": {}})
 
 
 @router.post("/salesman_login", status_code=200)

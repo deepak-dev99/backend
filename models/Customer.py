@@ -7,6 +7,7 @@ class CustomerModel(BaseModel):
     email: Optional[EmailStr] = None
     phone: Optional[str] = None
     company_name: Optional[str] = None
+    business_type: Optional[str] = None
     gst: Optional[str] = None
     pan: Optional[str] = None
     country: Optional[str] = None
@@ -26,6 +27,7 @@ class CustomerModel(BaseModel):
         email: Optional[EmailStr] = Form(None),
         phone: Optional[str] = Form(None),
         company_name: Optional[str] = Form(None),
+        business_type: Optional[str] = Form(None),
         pan: Optional[str] = Form(None),
         gst: Optional[str] = Form(None),
         address: Optional[str] = Form(None),
@@ -46,6 +48,7 @@ class CustomerModel(BaseModel):
             gst=gst,
             pan=pan,
             company_name=company_name,
+            business_type=business_type,
             password=password,
             city=city,
             state=state,
@@ -55,6 +58,17 @@ class CustomerModel(BaseModel):
             status=status,
             description=description
         )
+
+
+class CustomerRegistrationModel(BaseModel):
+    name: str
+    company_name: Optional[str] = None
+    business_type: Optional[str] = None
+    mobile: Optional[str] = None
+    email: EmailStr
+    address: Optional[str] = None
+    gst_number: Optional[str] = None
+    password: str
 
 
 

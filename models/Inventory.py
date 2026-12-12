@@ -1,23 +1,19 @@
 from base import *
 
 class CartItemModel(BaseModel):
-    brand_name: str
-    unit_name: str
-    price: float
-    id: str
-    category_id: str
-    sub_category_id: str
-    product_type_id: str
-    brand_id: str
-    unit_id: str
+    # Cart items now come from the Odoo product catalog (see
+    # frontend ProductsPage.jsx's formatProductForCart / cartCalculations.js),
+    # not the old local brand/unit/category product catalog this model used
+    # to describe.
+    id: int
     product_name: str
-    product_image: str
-    category_name: str
-    sub_category_name: str
-    product_type_name: str
-    pt_id: str
+    price: float
     qty: int
-    totalPrice: float
+    product_image: Optional[str] = ""
+    deliveryMode: Optional[str] = ""
+    orderType: Optional[str] = ""
+    deliveryDate: Optional[str] = None
+    finalTotal: float
 
 
 class OrderModel(BaseModel):

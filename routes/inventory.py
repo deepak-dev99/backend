@@ -86,12 +86,14 @@ async def banner_delete(request: Request,banner_id):
 async def order_list(request: Request):
     
     
-    where_q=""
-    
+    where_conditions = ["o.is_deleted = FALSE"]
+
     if(request.state.user_details["userType"]=="customer"):
         uuid=request.state.user_details["uuid"]
-        where_q=f"WHERE c.uuid = '{uuid}'"
-    
+        where_conditions.append(f"c.uuid = '{uuid}'")
+
+    where_q = "WHERE " + " AND ".join(where_conditions)
+
     sql_q = f"""
 SELECT
     o.id AS order_id,
@@ -122,6 +124,7 @@ SELECT
     o.note,
     o.delivery_mode,
     o.order_type,
+    TO_CHAR(o.created_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS order_date,
     json_agg(
         json_build_object(
             'order_item_id', oi.id,
@@ -130,7 +133,10 @@ SELECT
             'qty', oi.qty::TEXT,
             'price', oi.price::TEXT,
             'total_price', oi.total_price::TEXT,
-            'product_image', oi.product_image
+            'product_image', oi.product_image,
+            'delivery_date', oi.delivery_date,
+            'delivery_mode', oi.delivery_mode,
+            'order_type', oi.order_type
         )
     ) AS items
 FROM orders o
@@ -142,17 +148,38 @@ GROUP BY
     o.id,
     c.id,
     sc.id
-ORDER BY o.id;
+ORDER BY o.order_number ASC;
 """
     data = request.app.state.db.get_data_as_json(sql_q,())
     
 
     return JSONResponse(status_code=200, content={"status": True, "message":"Order Successfully","data": data})
-  
-  
-  
-  
-     
+
+
+
+@router.delete("/order/{order_id}", status_code=200)
+async def delete_order(order_id: str, request: Request):
+
+    if(request.state.user_details.get("userType") != "admin_team"):
+        return JSONResponse(status_code=403, content={"status": False, "message": "Admin access required"})
+
+    sql_q = """
+        UPDATE orders
+        SET is_deleted = TRUE,
+            deleted_at = NOW()
+        WHERE id = %s
+    """
+
+    try:
+        request.app.state.db.execute_update_query(sql_q, (order_id,))
+        return JSONResponse(status_code=200, content={"status": True, "message": "Order deleted successfully"})
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"status": False, "error": str(e)})
+
+
+
+
+
 @router.patch("/update-order-status/{order_id}/{status}", status_code=200)
 async def update_order_status(request: Request, order_id, status):
     
@@ -204,11 +231,11 @@ async def place_order(request: Request,order: Inventory.OrderModel):
             
         print("ckodisacmkwcmlkwecklwm")
         item_query = """
-            INSERT INTO order_items (id, order_id, product_id, product_name, qty, price, total_price, product_image)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+            INSERT INTO order_items (id, order_id, product_id, product_name, qty, price, total_price, product_image, delivery_date, delivery_mode, order_type)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         """
         for item in order.cartList:
-            request.app.state.db.save_data(item_query,(str(uuid.uuid4()),order_id,item.id,item.product_name,item.qty,item.price,item.totalPrice,item.product_image))
+            request.app.state.db.save_data(item_query,(str(uuid.uuid4()),order_id,str(item.id),item.product_name,item.qty,item.price,item.finalTotal,item.product_image,item.deliveryDate or None,item.deliveryMode,item.orderType))
         
         
         

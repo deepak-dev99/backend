@@ -1,13 +1,103 @@
 from base import *
 from models import Admin
+from common.email_service import send_email
 
 
 
 router = APIRouter()
 
 
+def _require_admin(request: Request):
+    user_details = getattr(request.state, "user_details", None) or {}
+    if(user_details.get("userType") != "admin_team"):
+        raise HTTPException(status_code=403, detail="Admin access required")
 
-    
+
+@router.get("/customer_registrations_list", status_code=200)
+async def customer_registrations_list(request: Request):
+
+    _require_admin(request)
+
+    sql_q = """
+        SELECT
+            uuid as id,
+            name,
+            company_name,
+            business_type,
+            phone as mobile,
+            email,
+            gst as gst_number,
+            address,
+            approval_status
+        FROM customers
+        WHERE approval_status = 'pending'
+        ORDER BY id DESC;
+    """
+
+    data = request.app.state.db.get_data_as_json(sql_q, ())
+
+    return JSONResponse(status_code=200, content={"status": True, "message": "Registration requests fetched successfully", "data": data})
+
+
+@router.patch("/approve-customer-registration/{customer_id}", status_code=200)
+async def approve_customer_registration(customer_id: str, request: Request):
+
+    _require_admin(request)
+
+    # Looked up before the update so we still have the customer's name/email
+    # even though the row's approval_status changes right after.
+    lookup_sql = "SELECT name, email FROM customers WHERE uuid = %s AND approval_status = 'pending'"
+    lookup = request.app.state.db.get_data_as_json(lookup_sql, (customer_id,))
+
+    sql_q = """
+        UPDATE customers
+        SET approval_status = 'approved', status = TRUE
+        WHERE uuid = %s AND approval_status = 'pending'
+    """
+
+    result = request.app.state.db.execute_update_query(sql_q, (customer_id,))
+
+    if(result["success"] and result["rows_affected"] > 0):
+
+        if(lookup and len(lookup) > 0):
+            customer_name = lookup[0].get("name") or "Customer"
+            customer_email = lookup[0].get("email")
+
+            # send_email never raises, so a broken/unconfigured mail server
+            # can never fail this approval request.
+            send_email(
+                customer_email,
+                "Your MEBA Dealer Portal registration has been approved",
+                f"Dear {customer_name},\n\n"
+                "Your registration request for the MEBA Dealer Portal has been approved.\n"
+                "You can now log in using the email and password you registered with.\n\n"
+                "Thank you for choosing MEBA India."
+            )
+
+        return JSONResponse(status_code=200, content={"status": True, "message": "Customer approved successfully"})
+
+    return JSONResponse(status_code=400, content={"status": False, "message": "This registration was already processed or does not exist."})
+
+
+@router.patch("/reject-customer-registration/{customer_id}", status_code=200)
+async def reject_customer_registration(customer_id: str, request: Request):
+
+    _require_admin(request)
+
+    sql_q = """
+        UPDATE customers
+        SET approval_status = 'rejected'
+        WHERE uuid = %s AND approval_status = 'pending'
+    """
+
+    result = request.app.state.db.execute_update_query(sql_q, (customer_id,))
+
+    if(result["success"] and result["rows_affected"] > 0):
+        return JSONResponse(status_code=200, content={"status": True, "message": "Customer rejected successfully"})
+
+    return JSONResponse(status_code=400, content={"status": False, "message": "This registration was already processed or does not exist."})
+
+
 @router.get("/get_salesman_list", status_code=200)
 async def get_salesman_list(request: Request):
     
