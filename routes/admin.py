@@ -84,6 +84,9 @@ async def reject_customer_registration(customer_id: str, request: Request):
 
     _require_admin(request)
 
+    lookup_sql = "SELECT name, email FROM customers WHERE uuid = %s AND approval_status = 'pending'"
+    lookup = request.app.state.db.get_data_as_json(lookup_sql, (customer_id,))
+
     sql_q = """
         UPDATE customers
         SET approval_status = 'rejected'
@@ -93,6 +96,21 @@ async def reject_customer_registration(customer_id: str, request: Request):
     result = request.app.state.db.execute_update_query(sql_q, (customer_id,))
 
     if(result["success"] and result["rows_affected"] > 0):
+
+        if(lookup and len(lookup) > 0):
+            customer_name = lookup[0].get("name") or "Customer"
+            customer_email = lookup[0].get("email")
+
+            send_email(
+                customer_email,
+                "Update on your MEBA Dealer Portal registration",
+                f"Dear {customer_name},\n\n"
+                "We're sorry to inform you that your registration request for the "
+                "MEBA Dealer Portal was not approved.\n"
+                "If you believe this is a mistake, please contact our support team.\n\n"
+                "Thank you for your interest in MEBA India."
+            )
+
         return JSONResponse(status_code=200, content={"status": True, "message": "Customer rejected successfully"})
 
     return JSONResponse(status_code=400, content={"status": False, "message": "This registration was already processed or does not exist."})

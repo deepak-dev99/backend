@@ -1,6 +1,7 @@
 from base import *
 from models import User
 from models import Customer
+from common.email_service import send_email
 
 
 
@@ -120,6 +121,17 @@ def customer_register(request: Request, registration: Customer.CustomerRegistrat
     )
 
     if(data["success"]):
+
+        send_email(
+            registration.email,
+            "Your MEBA Dealer Portal registration has been received",
+            f"Dear {registration.name},\n\n"
+            "Thank you for registering on the MEBA Dealer Portal.\n"
+            "Your registration is now pending review by our admin team. "
+            "You will receive another email once it has been approved.\n\n"
+            "Thank you for choosing MEBA India."
+        )
+
         return JSONResponse(status_code=200, content={"status": True, "message": "Registration submitted successfully. It is now pending admin approval.", "data": {"customer_id": data.get("new_id")}})
 
     return JSONResponse(status_code=400, content={"status": False, "message": "Something went wrong while submitting your registration.", "data": {}})

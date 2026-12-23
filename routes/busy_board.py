@@ -568,8 +568,7 @@ async def one_user_details(request: Request):
         a."WhatsAppNo",
         a."C4" AS "BankName",
         a."C5" AS "BankACNo",
-        # a."OF7" AS "CompanyTarget",
-            
+
         CAST(
             CAST(
                 CONVERT(VARBINARY(8), REPLACE(a.OF7,'@',''), 2) 
